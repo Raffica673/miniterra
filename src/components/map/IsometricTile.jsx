@@ -17,6 +17,7 @@ const IsometricTile = memo(function IsometricTile({
   cell,
   overlays = [],
   isHovered = false,
+  isPendingLink = false,
   onPointerEnter,
   onPointerLeave,
   onPointerUp,
@@ -143,6 +144,20 @@ const IsometricTile = memo(function IsometricTile({
           stroke="rgba(0,230,118,0.6)"
           strokeWidth={2}
         />
+      )}
+
+      {/* Pending manual-link selection highlight (first transmission line clicked) */}
+      {isPendingLink && (
+        <rect
+          x={1} y={1}
+          width={TILE_WIDTH - 2} height={TILE_HEIGHT - 2}
+          fill="rgba(79,195,247,0.15)"
+          stroke="#4FC3F7"
+          strokeWidth={2}
+          strokeDasharray="4 3"
+        >
+          <animate attributeName="opacity" values="1;0.4;1" dur="0.8s" repeatCount="indefinite" />
+        </rect>
       )}
     </g>
   );

@@ -1,8 +1,17 @@
 /**
- * Santiago Metropolitan Region exploration zones.
+ * Chile exploration zones: Santiago Metropolitan Region + Puerto Varas (Lake District).
  * Coordinates from Google Maps / OpenStreetMap.
  * Nido de Aguilas: -33.3543, -70.5217 (Lo Barnechea)
+ * Puerto Varas: -41.3195, -72.9856 (Los Lagos Region, shore of Lake Llanquihue)
  */
+
+/**
+ * Zones (groupings shown as headers in the Scout panel).
+ */
+export const ZONES = [
+  { id: 'santiago', name: 'Santiago Metropolitan' },
+  { id: 'los-lagos', name: 'Los Lagos Region' },
+];
 
 // Featured special zone
 export const NIDO_ZONE = {
@@ -15,6 +24,7 @@ export const NIDO_ZONE = {
   area: '~12 ha',
   terrain: 'Andean foothill, 780–950m elevation',
   climate: 'Semi-arid Mediterranean, high solar potential',
+  zone: 'santiago',
   featured: true,
 };
 
@@ -32,6 +42,7 @@ export const REGIONS = [
     solarPotential: 72,
     windPotential: 18,
     floodRisk: 35,
+    zone: 'santiago',
   },
   {
     id: 'maipu-cerrillos',
@@ -45,6 +56,7 @@ export const REGIONS = [
     solarPotential: 82,
     windPotential: 28,
     floodRisk: 20,
+    zone: 'santiago',
   },
   {
     id: 'la-florida-penalolen',
@@ -58,6 +70,7 @@ export const REGIONS = [
     solarPotential: 78,
     windPotential: 38,
     floodRisk: 25,
+    zone: 'santiago',
   },
   {
     id: 'quilicura-lampa',
@@ -71,6 +84,7 @@ export const REGIONS = [
     solarPotential: 85,
     windPotential: 55,
     floodRisk: 15,
+    zone: 'santiago',
   },
   {
     id: 'lo-barnechea',
@@ -84,6 +98,7 @@ export const REGIONS = [
     solarPotential: 90,
     windPotential: 75,
     floodRisk: 40,
+    zone: 'santiago',
   },
   {
     id: 'pudahuel-oeste',
@@ -97,10 +112,29 @@ export const REGIONS = [
     solarPotential: 74,
     windPotential: 30,
     floodRisk: 22,
+    zone: 'santiago',
+  },
+  {
+    id: 'puerto-varas',
+    name: 'Puerto Varas',
+    description: 'Lakeside town on Lake Llanquihue in the Los Lagos Region, with the Osorno and Calbuco volcanoes on the horizon. Rainy, windy, and water-rich — ideal for hydro power, with strong wind off the lake and volcano slopes.',
+    center: [-41.3195, -72.9856],
+    zoom: 12,
+    area: '~230 km²',
+    terrain: 'Lake District, 50–2650m (Osorno volcano)',
+    climate: 'Temperate oceanic, high rainfall, strong wind',
+    solarPotential: 35,
+    windPotential: 68,
+    floodRisk: 55,
+    zone: 'los-lagos',
   },
 ];
 
 export function getRegionById(id) {
   if (id === 'nido') return NIDO_ZONE;
   return REGIONS.find(r => r.id === id) || null;
+}
+
+export function getRegionsByZone(zoneId) {
+  return REGIONS.filter(r => r.zone === zoneId);
 }

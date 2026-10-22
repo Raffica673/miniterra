@@ -1,3 +1,5 @@
+import { generationTutorials } from './generationTutorials';
+
 /**
  * Infrastructure definitions with real-world specifications.
  * Costs are in arbitrary "budget units" (think millions USD).
@@ -7,12 +9,15 @@ export const INFRASTRUCTURE = [
   {
     type: 'solar',
     name: 'Solar Farm',
-    description: 'Photovoltaic array · 50 MW peak',
-    cost: 120,
+    description: 'Photovoltaic array · 10 kWh/month',
+    cost: 500000,
     mw: 50,
+    kwhPerMonth: 10,
     themeColor: '#FFD54F',
     glowColor: 'rgba(255, 213, 79, 0.4)',
     icon: '☀️',
+    educationalInfo: generationTutorials.solar,
+
     category: 'generation',
     realWorldRef: 'Based on Chilean utility-scale PV (e.g., El Romero Solar)',
     canPlace: (envData) => {
@@ -31,12 +36,15 @@ export const INFRASTRUCTURE = [
   {
     type: 'wind',
     name: 'Wind Turbine',
-    description: 'Turbine cluster · 30 MW',
-    cost: 90,
+    description: 'Turbine cluster · 25 kWh/month',
+    cost: 1500000,
+
     mw: 30,
+    kwhPerMonth: 25,
     themeColor: '#4FC3F7',
     glowColor: 'rgba(79, 195, 247, 0.4)',
     icon: '💨',
+    educationalInfo: generationTutorials.wind,
     category: 'generation',
     realWorldRef: 'Based on Chilean wind farms (e.g., Parque Eólico El Arrayán)',
     canPlace: (envData) => {
@@ -55,7 +63,8 @@ export const INFRASTRUCTURE = [
     type: 'substation',
     name: 'Substation',
     description: 'Power distribution hub · 220kV',
-    cost: 80,
+    cost: 30000,
+
     mw: 0,
     themeColor: '#00E676',
     glowColor: 'rgba(0, 230, 118, 0.3)',
@@ -109,6 +118,51 @@ export const INFRASTRUCTURE = [
       if (envData.temperature > 30) return 85;
       if (envData.temperature < 5) return 90;
       return 95;
+    },
+  },
+  {
+    type: 'hydro',
+    name: 'Hydro System',
+    description: 'Small-scale hydroelectric · 30 kWh/month',
+    cost: 1000000,
+    mw: 0,
+    kwhPerMonth: 30,
+    themeColor: '#26A69A',
+    glowColor: 'rgba(38, 166, 154, 0.4)',
+    icon: '💧',
+    educationalInfo: generationTutorials.hydro,
+    category: 'generation',
+    realWorldRef: 'Classroom energy challenge (Nido de Águilas 2050) — see src/data/schoolConfig.js',
+    canPlace: (envData) => {
+      if (envData.elevation > 2500) return { valid: false, reason: 'Altitude too high for hydro infrastructure' };
+      if (envData.floodRisk < 20) return { valid: true, suboptimal: true, reason: `Low water availability (flood risk ${envData.floodRisk}%) — hydro output may underperform` };
+      return { valid: true };
+    },
+    getEfficiency: (envData) => {
+      // Higher flood risk correlates with proximity to water — better hydro potential
+      return Math.round(Math.max(0, Math.min(100, 40 + envData.floodRisk * 0.6)));
+    },
+  },
+  {
+    type: 'geothermal',
+    name: 'Geothermal',
+    description: 'Geothermal power plant · 35 kWh/month',
+    cost: 2000000,
+    mw: 0,
+    kwhPerMonth: 35,
+    themeColor: '#FF7043',
+    glowColor: 'rgba(255, 112, 67, 0.4)',
+    icon: '🌋',
+    educationalInfo: generationTutorials.geothermal,
+    category: 'generation',
+    realWorldRef: 'Classroom energy challenge (Nido de Águilas 2050) — see src/data/schoolConfig.js',
+    canPlace: (envData) => {
+      if (envData.elevation < 600) return { valid: true, suboptimal: true, reason: 'Low elevation — limited geothermal gradient in this area' };
+      return { valid: true };
+    },
+    getEfficiency: (envData) => {
+      // Higher elevation (closer to volcanic/Andean zones) improves geothermal potential
+      return Math.round(Math.max(0, Math.min(100, 30 + (envData.elevation / 3200) * 70)));
     },
   },
   {

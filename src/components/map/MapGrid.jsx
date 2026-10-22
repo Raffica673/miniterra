@@ -19,6 +19,8 @@ const MapGrid = memo(function MapGrid({
   onCellDrop,
   interactive = true,
   style = {},
+  manualLinks = [],
+  pendingLinkId = null,
 }) {
   const { selectedRegion } = useApp();
   const vb = useMemo(() => getViewBox(GRID_COLS, GRID_ROWS), []);
@@ -169,7 +171,7 @@ const MapGrid = memo(function MapGrid({
             height: vb.height * 1.2,
           }}
         >
-          <ConnectionLines cells={cells} />
+          <ConnectionLines cells={cells} manualLinks={manualLinks} />
 
           {showTiles && sortedCells.map((cell) => {
             const rowDelay = (cell.y + cell.x) * 30;
@@ -187,6 +189,7 @@ const MapGrid = memo(function MapGrid({
                   overlays={overlays}
                   showCompare={compareMode && overlays.length === 2}
                   isHovered={hoveredCell?.x === cell.x && hoveredCell?.y === cell.y}
+                  isPendingLink={!!cell.placedInfra && cell.placedInfra.id === pendingLinkId}
                   onPointerEnter={interactive ? () => onCellHover?.(cell) : undefined}
                   onPointerLeave={interactive ? () => onCellLeave?.() : undefined}
                   onPointerUp={interactive ? () => onCellDrop?.(cell) : undefined}

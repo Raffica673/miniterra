@@ -1,34 +1,20 @@
 import { memo } from 'react';
 import { gridToScreen, TILE_WIDTH, TILE_HEIGHT } from '../../utils/isometric';
+import { getConnectionLines } from '../../utils/connections';
 
-const ConnectionLines = memo(function ConnectionLines({ cells }) {
-  const placed = cells.filter(c => c.placedInfra);
-  const substations = placed.filter(c => c.placedInfra.type === 'substation');
-  const connected = placed.filter(c => c.placedInfra && c.placedInfra.isConnected && c.placedInfra.type !== 'substation');
-
-  const lines = [];
-  for (const cell of connected) {
-    let nearest = null;
-    let minDist = Infinity;
-    for (const s of substations) {
-      const d = Math.abs(s.x - cell.x) + Math.abs(s.y - cell.y);
-      if (d < minDist) {
-        minDist = d;
-        nearest = s;
-      }
-    }
-    if (nearest && minDist <= 8) {
-      const from = gridToScreen(cell.x, cell.y, 0);
-      const to = gridToScreen(nearest.x, nearest.y, 0);
-      lines.push({
-        key: `${cell.x},${cell.y}-${nearest.x},${nearest.y}`,
-        x1: from.screenX + TILE_WIDTH / 2,
-        y1: from.screenY + TILE_HEIGHT / 2,
-        x2: to.screenX + TILE_WIDTH / 2,
-        y2: to.screenY + TILE_HEIGHT / 2,
-      });
-    }
-  }
+const ConnectionLines = memo(function ConnectionLines({ cells, manualLinks = [] }) {
+  const lines = getConnectionLines(cells, manualLinks).map(l => {
+    const from = gridToScreen(l.from.x, l.from.y, 0);
+    const to = gridToScreen(l.to.x, l.to.y, 0);
+    return {
+      key: `${l.from.x},${l.from.y}-${l.to.x},${l.to.y}`,
+      x1: from.screenX + TILE_WIDTH / 2,
+      y1: from.screenY + TILE_HEIGHT / 2,
+      x2: to.screenX + TILE_WIDTH / 2,
+      y2: to.screenY + TILE_HEIGHT / 2,
+      manual: l.manual,
+    };
+  });
 
   return (
     <g>
@@ -37,10 +23,10 @@ const ConnectionLines = memo(function ConnectionLines({ cells }) {
           key={l.key}
           x1={l.x1} y1={l.y1}
           x2={l.x2} y2={l.y2}
-          stroke="#00E676"
-          strokeWidth={1}
-          opacity={0.25}
-          strokeDasharray="4 3"
+          stroke={l.manual ? '#4FC3F7' : '#00E676'}
+          strokeWidth={l.manual ? 1.5 : 1}
+          opacity={l.manual ? 0.6 : 0.25}
+          strokeDasharray={l.manual ? undefined : '4 3'}
         />
       ))}
     </g>
@@ -48,3 +34,4 @@ const ConnectionLines = memo(function ConnectionLines({ cells }) {
 });
 
 export default ConnectionLines;
+

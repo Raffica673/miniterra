@@ -125,6 +125,38 @@ export default function EducationalPopup({ infraType, onClose }) {
             </p>
           </div>
 
+          {/* Details (where it works best, tradeoffs, etc.) */}
+          {educationalInfo.details && (
+            <div style={{
+              background: 'rgba(255, 255, 255, 0.9)',
+              borderRadius: 12,
+              padding: '16px 20px',
+              marginBottom: 16,
+              border: '2px solid #A5D6A7',
+            }}>
+              <div style={{
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: 11,
+                fontWeight: 600,
+                color: '#2E7D32',
+                textTransform: 'uppercase',
+                letterSpacing: 1,
+                marginBottom: 8,
+              }}>
+                Good to Know
+              </div>
+              <p style={{
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: 15,
+                lineHeight: 1.6,
+                color: '#1B5E20',
+                margin: 0,
+              }}>
+                {educationalInfo.details}
+              </p>
+            </div>
+          )}
+
           {/* Fun Fact */}
           {educationalInfo.funFact && (
             <div style={{

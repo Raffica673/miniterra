@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { REGIONS, NIDO_ZONE } from '../../data/regions';
+import { REGIONS, NIDO_ZONE, ZONES } from '../../data/regions';
 import { useApp } from '../../contexts/AppContext';
 import GlassPanel from '../shared/GlassPanel';
 
@@ -32,7 +32,7 @@ export default function ScoutPanel() {
         </div>
         <input
           type="text"
-          placeholder="Search Santiago regions..."
+          placeholder="Search regions..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
@@ -94,22 +94,30 @@ export default function ScoutPanel() {
         </button>
       </div>
 
-      {/* Region cards */}
+      {/* Region cards, grouped by zone */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px' }}>
-        <div style={{
-          fontFamily: "'Space Mono', monospace", fontSize: 9, color: 'var(--text-dim)',
-          letterSpacing: 2, padding: '6px 2px 4px',
-        }}>
-          SANTIAGO METROPOLITAN
-        </div>
-        {filtered.map(region => (
-          <RegionCard
-            key={region.id}
-            region={region}
-            isSelected={selectedRegion?.id === region.id}
-            onSelect={() => setSelectedRegion(region)}
-          />
-        ))}
+        {ZONES.map(zone => {
+          const zoneRegions = filtered.filter(r => r.zone === zone.id);
+          if (zoneRegions.length === 0) return null;
+          return (
+            <div key={zone.id}>
+              <div style={{
+                fontFamily: "'Space Mono', monospace", fontSize: 9, color: 'var(--text-dim)',
+                letterSpacing: 2, padding: '6px 2px 4px',
+              }}>
+                {zone.name.toUpperCase()}
+              </div>
+              {zoneRegions.map(region => (
+                <RegionCard
+                  key={region.id}
+                  region={region}
+                  isSelected={selectedRegion?.id === region.id}
+                  onSelect={() => setSelectedRegion(region)}
+                />
+              ))}
+            </div>
+          );
+        })}
       </div>
 
       {/* Data layer toggles */}

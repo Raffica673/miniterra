@@ -14,31 +14,33 @@ L.Icon.Default.mergeOptions({
 });
 
 /* ─── Infrastructure marker icons ─── */
-function createInfraIcon(type, isConnected = false) {
+function createInfraIcon(type, isConnected = false, isPendingLink = false) {
   const def = getInfraDefinition(type);
   const color = def?.themeColor || '#fff';
   const icon = def?.icon || '📍';
-  const borderColor = isConnected ? '#00E676' : '#FF1744';
-  const glowColor = isConnected ? 'rgba(0,230,118,0.4)' : 'rgba(255,23,68,0.3)';
+  const borderColor = isPendingLink ? '#4FC3F7' : (isConnected ? '#00E676' : '#FF1744');
+  const glowColor = isPendingLink ? 'rgba(79,195,247,0.6)' : (isConnected ? 'rgba(0,230,118,0.4)' : 'rgba(255,23,68,0.3)');
+  const borderStyle = isPendingLink ? 'dashed' : 'solid';
+  const animation = isPendingLink ? 'markerPendingPulse 0.8s ease-in-out infinite' : 'markerPulse 2s ease-in-out infinite';
 
   return L.divIcon({
     className: 'infra-marker',
     html: `<div style="
       width:36px; height:36px; border-radius:50%;
       background: rgba(17,25,33,0.9);
-      border: 2px solid ${borderColor};
+      border: 2px ${borderStyle} ${borderColor};
       display:flex; align-items:center; justify-content:center;
       font-size:18px; cursor:pointer;
       box-shadow: 0 0 12px ${glowColor}, 0 2px 8px rgba(0,0,0,0.4);
       transition: all 0.3s ease;
-      animation: markerPulse 2s ease-in-out infinite;
+      animation: ${animation};
     ">${icon}</div>
     <div style="
       position:absolute; top:38px; left:50%; transform:translateX(-50%);
       white-space:nowrap; font-size:9px; font-family:'Space Mono',monospace;
       color:${color}; text-shadow:0 1px 3px rgba(0,0,0,0.8);
       background:rgba(0,0,0,0.6); padding:1px 5px; border-radius:3px;
-    ">${def?.name || type}</div>`,
+    ">${def?.name || type}${isPendingLink ? ' · Select target line…' : ''}</div>`,
     iconSize: [36, 50],
     iconAnchor: [18, 18],
     popupAnchor: [0, -20],
@@ -190,11 +192,14 @@ export default function RealMap({
   onCursorMove,
   interactive = true,
   style = {},
+  manualLinks = [],
+  pendingLinkId = null,
+  onTransmissionClick,
 }) {
   const [mapReady, setMapReady] = useState(false);
 
-  // Connection lines
-  const connectionLines = useMemo(() => getConnectionLines(placements), [placements]);
+  // Connection lines (includes manual links between transmission lines)
+  const connectionLines = useMemo(() => getConnectionLines(placements, manualLinks), [placements, manualLinks]);
 
   // Connection range circles (show range when placing grid infrastructure)
   const showRangeFor = activeTool === 'substation' || activeTool === 'transmission';
@@ -306,7 +311,11 @@ export default function RealMap({
           <Polyline
             key={`line-${i}`}
             positions={[[line.from.lat, line.from.lng], [line.to.lat, line.to.lng]]}
-            pathOptions={{
+            pathOptions={line.manual ? {
+              color: '#4FC3F7',
+              weight: 3,
+              opacity: 0.85,
+            } : {
               color: '#00E676',
               weight: 2,
               opacity: 0.7,
@@ -321,7 +330,10 @@ export default function RealMap({
           <Marker
             key={p.id}
             position={[p.lat, p.lng]}
-            icon={createInfraIcon(p.type, p.isConnected)}
+            icon={createInfraIcon(p.type, p.isConnected, p.id === pendingLinkId)}
+            eventHandlers={p.type === 'transmission' && onTransmissionClick ? {
+              click: () => onTransmissionClick(p.id),
+            } : undefined}
           >
             <Popup className="infra-popup" maxWidth={280}>
               <InfraPopupContent placement={p} onRemove={onRemovePlacement} />

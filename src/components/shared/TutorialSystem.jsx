@@ -12,28 +12,28 @@ const TUTORIAL_STEPS = [
     title: 'Welcome to GridScope! 🌍',
     description: 'Let\'s learn how to build sustainable energy infrastructure. This tutorial will guide you through all the features.',
     target: null,
-    position: 'center',
+    position: 'bottom-left',
   },
   {
     id: 'regions',
     title: 'Scout Regions',
-    description: 'First, explore different regions. Each has unique characteristics for solar, wind, water, and geothermal energy.',
+    description: 'Explore different regions. Each has unique characteristics for solar, wind, water, and geothermal energy.',
     target: '.scout-panel',
-    position: 'right',
+    position: 'bottom-left',
   },
   {
     id: 'data-layers',
     title: 'Data Layers',
     description: 'Toggle these layers to see solar potential, wind speeds, temperature, and water resources across the region.',
     target: '.data-layers',
-    position: 'right',
+    position: 'bottom-left',
   },
   {
     id: 'build-modes',
     title: 'Build Modes',
     description: 'Choose BUILD 1 for sandbox practice, or BUILD 2 to work with real Chilean cities after selecting a region.',
     target: '.build-buttons',
-    position: 'right',
+    position: 'bottom-left',
   },
   {
     id: 'toolbox',
@@ -231,6 +231,12 @@ function TutorialCard({ step, currentStep, totalSteps, onNext, onSkip }) {
         top: '50%',
         left: '50%',
         transform: 'translate(-50%, -50%)',
+      };
+    }
+    if (step.position === 'bottom-left') {
+      return {
+        bottom: 80,
+        left: 20,
       };
     }
     if (step.position === 'right') {

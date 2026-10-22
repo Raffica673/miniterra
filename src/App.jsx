@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { useInfraPlacement } from './hooks/useInfraPlacement';
@@ -17,6 +17,8 @@ import Toolbox from './components/build/Toolbox';
 import ReportPanel from './components/report/ReportPanel';
 import { GhostButton } from './components/shared/Button';
 import Toast from './components/shared/Toast';
+import EducationalPopup from './components/shared/EducationalPopup';
+import Build1Tutorial, { TutorialButton } from './components/shared/Build1Tutorial';
 
 function AppContent() {
   const { currentMode, activeOverlays, navigateTo, selectedRegion } = useApp();
@@ -26,6 +28,7 @@ function AppContent() {
     cells, loadRegion,
     placeInfrastructure, removeInfrastructure, undoLastPlacement,
     placementLog: gridLog,
+    manualLinks: gridManualLinks, toggleManualLink: toggleGridManualLink,
   } = useGridState();
   const {
     budget: gridBudget, totalBudget: gridTotal,
@@ -33,19 +36,84 @@ function AppContent() {
     reset: resetGridBudget, changeTotalBudget: changeGridBudget,
   } = useBudget();
   const [gridHovered, setGridHovered] = useState(null);
+  const [pendingGridLinkId, setPendingGridLinkId] = useState(null);
+  const gridLinkTimeoutRef = useRef(null);
 
   // ── Build 2: real map ──────────────────────────────────────────
-  const { placements, addPlacement, removePlacement, undoLast, clearAll } = useInfraPlacement();
+  const {
+    placements, addPlacement, removePlacement, undoLast, clearAll,
+    manualLinks: mapManualLinks, toggleManualLink: toggleMapManualLink,
+  } = useInfraPlacement();
   const {
     budget, totalBudget,
     spend, refund, canAfford,
     reset: resetBudget, changeTotalBudget,
   } = useBudget();
+  const [pendingMapLinkId, setPendingMapLinkId] = useState(null);
+  const mapLinkTimeoutRef = useRef(null);
 
   const [activeTool, setActiveTool] = useState(null);
   const [cursorPos, setCursorPos] = useState(null);
   const [cursorEnvData, setCursorEnvData] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
+  const [infoInfra, setInfoInfra] = useState(null);
+  const [showTutorial, setShowTutorial] = useState(false);
+
+  // Clear any pending link timeouts on unmount
+  useEffect(() => () => {
+    if (gridLinkTimeoutRef.current) clearTimeout(gridLinkTimeoutRef.current);
+    if (mapLinkTimeoutRef.current) clearTimeout(mapLinkTimeoutRef.current);
+  }, []);
+
+  const LINK_WINDOW_MS = 3000;
+
+  /**
+   * Handle a click on a transmission line (grid sandbox / Build 1).
+   * Click one transmission line, then immediately click a second one
+   * to link (connect) or unlink (disconnect) them.
+   */
+  const handleGridTransmissionClick = useCallback((cellId) => {
+    if (gridLinkTimeoutRef.current) {
+      clearTimeout(gridLinkTimeoutRef.current);
+      gridLinkTimeoutRef.current = null;
+    }
+    if (pendingGridLinkId === cellId) {
+      setPendingGridLinkId(null);
+      return;
+    }
+    if (pendingGridLinkId) {
+      const nowLinked = toggleGridManualLink(pendingGridLinkId, cellId);
+      setToastMsg(nowLinked ? 'Transmission lines connected' : 'Transmission lines disconnected');
+      setPendingGridLinkId(null);
+      return;
+    }
+    setPendingGridLinkId(cellId);
+    setToastMsg('Selected transmission line — click another line to link/unlink');
+    gridLinkTimeoutRef.current = setTimeout(() => setPendingGridLinkId(null), LINK_WINDOW_MS);
+  }, [pendingGridLinkId, toggleGridManualLink]);
+
+  /**
+   * Handle a click on a transmission line (real map / Build 2).
+   */
+  const handleMapTransmissionClick = useCallback((id) => {
+    if (mapLinkTimeoutRef.current) {
+      clearTimeout(mapLinkTimeoutRef.current);
+      mapLinkTimeoutRef.current = null;
+    }
+    if (pendingMapLinkId === id) {
+      setPendingMapLinkId(null);
+      return;
+    }
+    if (pendingMapLinkId) {
+      const nowLinked = toggleMapManualLink(pendingMapLinkId, id);
+      setToastMsg(nowLinked ? 'Transmission lines connected' : 'Transmission lines disconnected');
+      setPendingMapLinkId(null);
+      return;
+    }
+    setPendingMapLinkId(id);
+    setToastMsg('Selected transmission line — click another line to link/unlink');
+    mapLinkTimeoutRef.current = setTimeout(() => setPendingMapLinkId(null), LINK_WINDOW_MS);
+  }, [pendingMapLinkId, toggleMapManualLink]);
 
   const mapCenter = selectedRegion?.center || [-33.4489, -70.6693];
   const mapZoom = selectedRegion?.zoom || 12;
@@ -92,6 +160,12 @@ function AppContent() {
   // ── Build 1 handlers ──────────────────────────────────────────
   const handleCellDrop = useCallback((cell) => {
     if (cell.placedInfra) {
+      // Transmission lines: click to manually link/unlink instead of removing.
+      // Click one line, then immediately click a second line to toggle the connection.
+      if (cell.placedInfra.type === 'transmission') {
+        handleGridTransmissionClick(cell.placedInfra.id);
+        return;
+      }
       gridRefund(cell.placedInfra.type);
       removeInfrastructure(cell.x, cell.y);
       return;
@@ -113,7 +187,7 @@ function AppContent() {
     }
     placeInfrastructure(cell.x, cell.y, activeTool);
     gridSpend(activeTool);
-  }, [activeTool, gridCanAfford, gridSpend, gridRefund, placeInfrastructure, removeInfrastructure]);
+  }, [activeTool, gridCanAfford, gridSpend, gridRefund, placeInfrastructure, removeInfrastructure, handleGridTransmissionClick]);
 
   const handleGridUndo = useCallback(() => {
     const placed = cells.filter(c => c.placedInfra);
@@ -180,6 +254,9 @@ function AppContent() {
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <TopNav />
       <Toast message={toastMsg} visible={!!toastMsg} onHide={() => setToastMsg(null)} />
+      {infoInfra && <EducationalPopup infraType={infoInfra} onClose={() => setInfoInfra(null)} />}
+      <Build1Tutorial isOpen={showTutorial} onClose={() => setShowTutorial(false)} />
+      {currentMode === 'build1' && <TutorialButton onClick={() => setShowTutorial(true)} />}
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
 
@@ -205,6 +282,7 @@ function AppContent() {
               budget={gridBudget} totalBudget={gridTotal}
               activeTool={activeTool} onSelectTool={setActiveTool}
               onBudgetChange={changeGridBudget}
+              onShowInfo={setInfoInfra}
             />
             <MapGrid
               cells={cells}
@@ -213,6 +291,8 @@ function AppContent() {
               onCellHover={setGridHovered}
               onCellLeave={() => setGridHovered(null)}
               onCellDrop={handleCellDrop}
+              manualLinks={gridManualLinks}
+              pendingLinkId={pendingGridLinkId}
               interactive
             />
             <BuildSidebar
@@ -237,6 +317,7 @@ function AppContent() {
               budget={budget} totalBudget={totalBudget}
               activeTool={activeTool} onSelectTool={setActiveTool}
               onBudgetChange={changeTotalBudget}
+              onShowInfo={setInfoInfra}
             />
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <RealMap
@@ -246,6 +327,9 @@ function AppContent() {
                 onMapClick={handleMapClick}
                 onRemovePlacement={handleRemove}
                 onCursorMove={handleCursorMove}
+                manualLinks={mapManualLinks}
+                pendingLinkId={pendingMapLinkId}
+                onTransmissionClick={handleMapTransmissionClick}
               />
               <EnvironmentBar cursorPos={cursorPos} envData={cursorEnvData} activeTool={activeTool} />
             </div>

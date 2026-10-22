@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { INFRASTRUCTURE } from '../../data/infrastructure';
 import GlassPanel from '../shared/GlassPanel';
 
-export default function Toolbox({ budget, totalBudget, activeTool, onSelectTool, onBudgetChange }) {
+export default function Toolbox({ budget, totalBudget, activeTool, onSelectTool, onBudgetChange, onShowInfo }) {
   const pct = budget / totalBudget;
   const budgetColor = pct > 0.6 ? '#00E676' : pct > 0.3 ? '#FFC107' : '#FF1744';
   const [showBudgetEdit, setShowBudgetEdit] = useState(false);
@@ -61,7 +61,7 @@ export default function Toolbox({ budget, totalBudget, activeTool, onSelectTool,
           color: budgetColor,
           marginBottom: 6,
         }}>
-          {budget} <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>/ {totalBudget}</span>
+          ${budget.toLocaleString()} <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>/ ${totalBudget.toLocaleString()}</span>
         </div>
 
         <div style={{
@@ -86,17 +86,17 @@ export default function Toolbox({ budget, totalBudget, activeTool, onSelectTool,
             </label>
             <input
               type="range"
-              min={200}
-              max={5000}
-              step={100}
+              min={2000000}
+              max={5000000}
+              step={100000}
               value={totalBudget}
               onChange={(e) => onBudgetChange(parseInt(e.target.value))}
               style={{ width: '100%', cursor: 'pointer' }}
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-muted)' }}>
-              <span>200</span>
-              <span style={{ color: budgetColor, fontWeight: 700 }}>{totalBudget} units</span>
-              <span>5000</span>
+              <span>$2,000,000</span>
+              <span style={{ color: budgetColor, fontWeight: 700 }}>${totalBudget.toLocaleString()}</span>
+              <span>$5,000,000</span>
             </div>
           </div>
         )}
@@ -197,13 +197,38 @@ export default function Toolbox({ budget, totalBudget, activeTool, onSelectTool,
                       {infra.description}
                     </div>
                   </div>
+                  {infra.educationalInfo && onShowInfo && (
+                    <span
+                      role="button"
+                      aria-label={`Learn about ${infra.name}`}
+                      onClick={(e) => { e.stopPropagation(); onShowInfo(infra); }}
+                      style={{
+                        flexShrink: 0,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'rgba(255,255,255,0.08)',
+                        border: '1px solid var(--glass-border)',
+                        color: 'var(--text-secondary)',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        fontFamily: "'DM Sans', sans-serif",
+                      }}
+                    >
+                      i
+                    </span>
+                  )}
                   <div style={{
                     fontFamily: "'JetBrains Mono', monospace",
                     fontSize: 11,
                     color: canAfford ? 'var(--text-secondary)' : '#FF1744',
                     flexShrink: 0,
                   }}>
-                    ◆{infra.cost}
+                    ${infra.cost.toLocaleString()}
                   </div>
                 </button>
               );
