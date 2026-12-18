@@ -7,6 +7,7 @@ import { useBudget } from './hooks/useBudget';
 import { calculateScore, getScoreColor } from './utils/scoring';
 import { getInfraDefinition } from './data/infrastructure';
 import { getEnvironmentalData } from './data/environmentalModels';
+import { getRegionById } from './data/regions';
 
 import LandingPage from './components/LandingPage';
 import TopNav from './components/TopNav';
@@ -14,8 +15,7 @@ import ScoutPanel from './components/scout/ScoutPanel';
 import RealMap from './components/map/RealMap';
 import MapGrid from './components/map/MapGrid';
 import Toolbox from './components/build/Toolbox';
-import ReportPanel from './components/report/ReportPanel';
-import { GhostButton } from './components/shared/Button';
+import ReportFlow from './components/report/ReportFlow';
 import Toast from './components/shared/Toast';
 import EducationalPopup from './components/shared/EducationalPopup';
 import Build1Tutorial, { TutorialButton } from './components/shared/Build1Tutorial';
@@ -58,6 +58,10 @@ function AppContent() {
   const [toastMsg, setToastMsg] = useState(null);
   const [infoInfra, setInfoInfra] = useState(null);
   const [showTutorial, setShowTutorial] = useState(false);
+  // Tracks which build the student opened "Generate Report" from, so the
+  // report flow uses that build's design and simulation results.
+  const [reportSourceBuild, setReportSourceBuild] = useState('build2');
+  const [reportStep, setReportStep] = useState(1);
 
   // Clear any pending link timeouts on unmount
   useEffect(() => () => {
@@ -269,6 +273,7 @@ function AppContent() {
                 center={mapCenter} zoom={mapZoom}
                 placements={[]} activeOverlays={activeOverlays}
                 onCursorMove={handleCursorMove}
+                instantCenter={selectedRegion?.id === 'nido'}
               />
               <EnvironmentBar cursorPos={cursorPos} envData={cursorEnvData} />
             </div>
@@ -304,7 +309,7 @@ function AppContent() {
                 if (cell) { gridRefund(cell.placedInfra.type); removeInfrastructure(cell.x, cell.y); }
               }}
               onClear={handleGridClear}
-              onNavigateReport={() => navigateTo('report')}
+              onNavigateReport={() => { setReportSourceBuild('build1'); setReportStep(1); navigateTo('report'); }}
               gridMode
             />
           </>
@@ -330,6 +335,7 @@ function AppContent() {
                 manualLinks={mapManualLinks}
                 pendingLinkId={pendingMapLinkId}
                 onTransmissionClick={handleMapTransmissionClick}
+                showGridOverlay
               />
               <EnvironmentBar cursorPos={cursorPos} envData={cursorEnvData} activeTool={activeTool} />
             </div>
@@ -339,28 +345,32 @@ function AppContent() {
               onUndo={handleUndo}
               onRemove={handleRemove}
               onClear={() => { clearAll(); resetBudget(); }}
-              onNavigateReport={() => navigateTo('report')}
+              onNavigateReport={() => { setReportSourceBuild('build2'); setReportStep(1); navigateTo('report'); }}
             />
           </>
         )}
 
-        {/* ─── REPORT ─── */}
+        {/* ─── REPORT (3-step flow: Location → Reflection → Report) ─── */}
         {currentMode === 'report' && (
-          <>
-            <div style={{ width: '45%', position: 'relative' }}>
-              <RealMap
-                center={mapCenter} zoom={mapZoom}
-                placements={placements} activeOverlays={[]}
-                interactive={false}
-              />
-              <div style={{ position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 1000 }}>
-                <GhostButton onClick={() => navigateTo('build2')} style={{ width: 'auto' }}>
-                  ← Back to Build
-                </GhostButton>
-              </div>
-            </div>
-            <ReportPanel scores={mapScores} placements={placements} budget={budget} totalBudget={totalBudget} />
-          </>
+          <div style={{
+            flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+            padding: reportStep === 3 ? 0 : '28px 40px',
+          }}>
+            <ReportFlow
+              simData={
+                reportSourceBuild === 'build1'
+                  ? { scores: gridScores, placements: gridPlacements, budget: gridBudget, totalBudget: gridTotal }
+                  : { scores: mapScores, placements, budget, totalBudget }
+              }
+              actualRegion={
+                // Build 2 with no region chosen in Scout is showing the default Santiago Centro map
+                selectedRegion || (reportSourceBuild === 'build2' ? getRegionById('santiago-centro') : null)
+              }
+              sourceBuild={reportSourceBuild}
+              onReturnToBuild={() => navigateTo(reportSourceBuild)}
+              onStepChange={setReportStep}
+            />
+          </div>
         )}
 
       </div>

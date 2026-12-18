@@ -1,7 +1,7 @@
 /**
  * Chile exploration zones: Santiago Metropolitan Region + Puerto Varas (Lake District).
  * Coordinates from Google Maps / OpenStreetMap.
- * Nido de Aguilas: -33.3543, -70.5217 (Lo Barnechea)
+ * Nido de Aguilas: -33.35019, -70.50127 (Lo Barnechea)
  * Puerto Varas: -41.3195, -72.9856 (Los Lagos Region, shore of Lake Llanquihue)
  */
 
@@ -19,7 +19,7 @@ export const NIDO_ZONE = {
   name: 'Nido de Aguilas',
   subtitle: 'Sustainable Design Challenge',
   description: 'Design a renewable micro-grid for Nido de Aguilas and its surrounding hillside. Place solar panels, wind turbines, and battery storage to power the campus sustainably.',
-  center: [-33.3543, -70.5217],
+  center: [-33.35019, -70.50127],
   zoom: 16,
   area: '~12 ha',
   terrain: 'Andean foothill, 780–950m elevation',

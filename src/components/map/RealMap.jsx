@@ -1,4 +1,5 @@
 import { useEffect, useRef, useMemo, useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MapContainer, TileLayer, useMap, useMapEvents, Marker, Popup, Polyline, Circle, LayersControl } from 'react-leaflet';
 import L from 'leaflet';
 import { getInfraDefinition } from '../../data/infrastructure';
@@ -144,6 +145,218 @@ function DataOverlayLayer({ type, opacity = 0.35 }) {
   return null;
 }
 
+/* ─── Square grid overlay ───
+ * Draws a semi-transparent square grid anchored to exact ground (lat/lng)
+ * coordinates rather than screen pixels. Grid lines are generated at a
+ * fixed real-world spacing (meters) from a stable anchor point, then
+ * re-projected to screen pixels on every map move/zoom — so each square
+ * stays locked over the same geographic area as users pan or zoom,
+ * exactly like the existing DataOverlayLayer data overlays. The canvas
+ * is non-interactive (pointerEvents: none) so it never blocks clicks,
+ * placement, dragging, or popups on the map underneath it.
+ */
+function GridOverlayLayer({ squareSizeMeters = 250, color = 'rgba(255, 255, 255, 0.35)' }) {
+  const map = useMap();
+  const anchorRef = useRef(null);
+
+  useEffect(() => {
+    if (!map) return;
+
+    // Fix a stable geographic anchor once, at the map's starting center,
+    // so grid lines are defined by absolute lat/lng offsets from it —
+    // not by the current viewport — keeping them pinned to the ground.
+    if (!anchorRef.current) {
+      const c = map.getCenter();
+      anchorRef.current = { lat: c.lat, lng: c.lng };
+    }
+    const anchor = anchorRef.current;
+
+    const canvas = L.DomUtil.create('canvas', 'grid-overlay-canvas');
+    canvas.style.position = 'absolute';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.zIndex = '399';
+
+    const pane = map.getPane('overlayPane');
+    if (pane) pane.appendChild(canvas);
+
+    // Meters-per-degree conversion (WGS84 approximation, fine at this scale)
+    const metersPerDegLat = 111320;
+    const metersPerDegLng = (lat) => 111320 * Math.cos(lat * Math.PI / 180);
+
+    const render = () => {
+      const size = map.getSize();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size.x * dpr;
+      canvas.height = size.y * dpr;
+      canvas.style.width = size.x + 'px';
+      canvas.style.height = size.y + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size.x, size.y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+
+      const bounds = map.getBounds();
+      const north = bounds.getNorth();
+      const south = bounds.getSouth();
+      const west = bounds.getWest();
+      const east = bounds.getEast();
+
+      const latStepDeg = squareSizeMeters / metersPerDegLat;
+      const lngStepDeg = squareSizeMeters / metersPerDegLng(anchor.lat);
+
+      // Horizontal lines (constant latitude), offset from the anchor
+      const firstLatIndex = Math.floor((south - anchor.lat) / latStepDeg);
+      const lastLatIndex = Math.ceil((north - anchor.lat) / latStepDeg);
+
+      // Safety guard: if the viewport would require an extreme number of
+      // lines (e.g. a fine 20m grid zoomed far out), skip drawing rather
+      // than freezing the browser. At the intended building-scale zoom
+      // levels this never triggers.
+      const MAX_LINES_PER_AXIS = 600;
+      if ((lastLatIndex - firstLatIndex) > MAX_LINES_PER_AXIS) return;
+
+      for (let i = firstLatIndex; i <= lastLatIndex; i++) {
+        const lat = anchor.lat + i * latStepDeg;
+        const y = map.latLngToContainerPoint([lat, anchor.lng]).y;
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(size.x, y + 0.5);
+        ctx.stroke();
+      }
+
+      // Vertical lines (constant longitude), offset from the anchor
+      const firstLngIndex = Math.floor((west - anchor.lng) / lngStepDeg);
+      const lastLngIndex = Math.ceil((east - anchor.lng) / lngStepDeg);
+      if ((lastLngIndex - firstLngIndex) > MAX_LINES_PER_AXIS) return;
+
+      for (let i = firstLngIndex; i <= lastLngIndex; i++) {
+        const lng = anchor.lng + i * lngStepDeg;
+        const x = map.latLngToContainerPoint([anchor.lat, lng]).x;
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, size.y);
+        ctx.stroke();
+      }
+    };
+
+    render();
+    map.on('move zoom resize', render);
+
+    return () => {
+      map.off('move zoom resize', render);
+      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    };
+  }, [map, squareSizeMeters, color]);
+
+  return null;
+}
+
+/* ─── Grid size options (Build 2) ───
+ * "Large Grid" preserves the existing 250m overlay spacing (default).
+ * "Fine Grid" switches to 20m x 20m cells so students can plan facility
+ * placement within a school campus footprint (distinguishing rooftops
+ * from nearby open ground).
+ */
+const GRID_SIZE_OPTIONS = [
+  { id: 'large', label: 'Large Grid', meters: 250 },
+  { id: 'fine', label: 'Fine Grid', meters: 20 },
+];
+
+/* ─── Grid size selector control ───
+ * Injects a compact "Grid Size" section directly below the existing base
+ * layer options inside the Leaflet layers panel (the stacked-layers icon
+ * in the top-right corner). Implemented as a small custom L.Control whose
+ * container is appended into the layers control's own DOM section, so it
+ * opens/closes together with the existing panel. React content is then
+ * portal-rendered into that container, so clicking the two buttons can
+ * update React state (and thus the grid overlay) immediately.
+ */
+function GridSizeControl({ gridSizeId, onChange }) {
+  const map = useMap();
+  const [portalEl, setPortalEl] = useState(null);
+
+  useEffect(() => {
+    if (!map) return;
+
+    // Wait a tick so the LayersControl (added alongside this component)
+    // has already created its DOM container.
+    let container = null;
+    let attempts = 0;
+    const tryAttach = () => {
+      const layersContainer = map.getContainer().querySelector('.leaflet-control-layers-list');
+      if (layersContainer) {
+        container = L.DomUtil.create('div', 'grid-size-control-section');
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
+        layersContainer.appendChild(container);
+        setPortalEl(container);
+      } else if (attempts < 20) {
+        attempts += 1;
+        requestAnimationFrame(tryAttach);
+      }
+    };
+    tryAttach();
+
+    return () => {
+      if (container && container.parentNode) container.parentNode.removeChild(container);
+      setPortalEl(null);
+    };
+  }, [map]);
+
+  if (!portalEl) return null;
+
+  return createPortal(
+    <div style={{
+      marginTop: 6,
+      paddingTop: 8,
+      borderTop: '1px solid rgba(255,255,255,0.15)',
+    }}>
+      <div style={{
+        fontFamily: "'Space Mono', monospace",
+        fontSize: 10,
+        fontWeight: 700,
+        color: 'rgba(255,255,255,0.9)',
+        letterSpacing: 1,
+        marginBottom: 6,
+      }}>
+        GRID SIZE
+      </div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {GRID_SIZE_OPTIONS.map(opt => {
+          const isActive = gridSizeId === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChange(opt.id)}
+              style={{
+                flex: 1,
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: 11,
+                fontWeight: 600,
+                padding: '6px 4px',
+                borderRadius: 6,
+                cursor: 'pointer',
+                border: isActive ? '1px solid #00E676' : '1px solid rgba(255,255,255,0.15)',
+                background: isActive ? 'rgba(0,230,118,0.22)' : 'rgba(255,255,255,0.04)',
+                color: isActive ? '#00E676' : '#E8EAED',
+                transition: 'all 150ms',
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>,
+    portalEl
+  );
+}
+
 /* ─── Map click handler ─── */
 function MapClickHandler({ activeTool, onMapClick, enabled }) {
   useMapEvents({
@@ -169,14 +382,22 @@ function CursorTracker({ onMove }) {
   return null;
 }
 
-/* ─── Fly to region ─── */
-function FlyToRegion({ center, zoom }) {
+/* ─── Fly to region ───
+ * By default, animates to the new center/zoom. When `instant` is true
+ * (used for the Scout "Nido Sustainable" button), the map snaps to the
+ * location immediately instead of animating.
+ */
+function FlyToRegion({ center, zoom, instant = false }) {
   const map = useMap();
   useEffect(() => {
     if (center) {
-      map.flyTo(center, zoom || 14, { duration: 1.5 });
+      if (instant) {
+        map.setView(center, zoom || 14, { animate: false });
+      } else {
+        map.flyTo(center, zoom || 14, { duration: 1.5 });
+      }
     }
-  }, [center, zoom, map]);
+  }, [center, zoom, instant, map]);
   return null;
 }
 
@@ -195,8 +416,14 @@ export default function RealMap({
   manualLinks = [],
   pendingLinkId = null,
   onTransmissionClick,
+  instantCenter = false,
+  showGridOverlay = false,
 }) {
   const [mapReady, setMapReady] = useState(false);
+  // Grid size selector state (Build 2 only): defaults to "Large Grid",
+  // the existing 250m overlay spacing.
+  const [gridSizeId, setGridSizeId] = useState('large');
+  const gridSizeMeters = GRID_SIZE_OPTIONS.find(o => o.id === gridSizeId)?.meters ?? 250;
 
   // Connection lines (includes manual links between transmission lines)
   const connectionLines = useMemo(() => getConnectionLines(placements, manualLinks), [placements, manualLinks]);
@@ -261,7 +488,13 @@ export default function RealMap({
         />
 
         {/* Fly to region */}
-        <FlyToRegion center={center} zoom={zoom} />
+        <FlyToRegion center={center} zoom={zoom} instant={instantCenter} />
+
+        {/* Square grid overlay anchored to ground coordinates (Build 2) */}
+        {showGridOverlay && <GridOverlayLayer squareSizeMeters={gridSizeMeters} />}
+
+        {/* Grid Size selector, injected into the layers panel (Build 2 only) */}
+        {showGridOverlay && <GridSizeControl gridSizeId={gridSizeId} onChange={setGridSizeId} />}
 
         {/* Data overlays */}
         {activeOverlays.includes('solar') && <DataOverlayLayer type="solar" opacity={0.3} />}

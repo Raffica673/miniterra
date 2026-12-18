@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { useApp } from '../../contexts/AppContext';
 import { getInfraDefinition } from '../../data/infrastructure';
-import { getClassification } from '../../utils/scoring';
+import { getClassification, getScoreColor } from '../../utils/scoring';
+import { REFLECTION_QUESTIONS } from '../../data/reflectionQuestions';
 import Toast from '../shared/Toast';
 
-export default function ReportPanel({ scores, placements, budget, totalBudget }) {
-  const { selectedRegion } = useApp();
+export default function ReportPanel({ scores, placements, budget, totalBudget, locationChoice, reflectionAnswers }) {
   const [showToast, setShowToast] = useState(false);
 
   const classification = getClassification(scores.overall);
@@ -79,20 +78,79 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       {/* Header */}
       <motion.div custom={0} initial="hidden" animate="visible" variants={sectionVariants}>
         <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 18, fontWeight: 700, color: '#1A1A2E', margin: 0 }}>
-          GRIDSCOPE SITE FEASIBILITY REPORT
+          GRIDSCOPE ENERGY PLAN REPORT
         </h1>
         <p style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 12, color: '#6B7280', marginTop: 8 }}>
-          Region: {selectedRegion?.name || 'Santiago Metropolitan'} · Coordinates: {selectedRegion?.center ? `${selectedRegion.center[0].toFixed(4)}°S, ${Math.abs(selectedRegion.center[1]).toFixed(4)}°W` : 'N/A'} · Classification: {classification}
+          Location: {locationChoice?.name || 'Santiago Metropolitan'} · Coordinates: {locationChoice?.center ? `${locationChoice.center[0].toFixed(4)}°S, ${Math.abs(locationChoice.center[1]).toFixed(4)}°W` : 'N/A'} · Classification: {classification}
         </p>
+        {locationChoice?.guidingQuestion && (
+          <div style={{
+            marginTop: 14, padding: '12px 16px', background: '#F0FDF4',
+            borderLeft: '3px solid #00E676', borderRadius: '0 8px 8px 0',
+          }}>
+            <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 9, color: '#00A152', letterSpacing: 1, marginBottom: 4 }}>
+              GUIDING QUESTION
+            </div>
+            <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 13, color: '#1A1A2E', fontStyle: 'italic', lineHeight: 1.5 }}>
+              “{locationChoice.guidingQuestion}”
+            </div>
+          </div>
+        )}
         <hr style={{ border: 'none', borderTop: '1px solid #E5E7EB', margin: '16px 0 24px' }} />
       </motion.div>
 
+      {/* Simulation Score (existing feasibility score calculation, displayed separately from reflection) */}
+      <motion.div custom={1} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginBottom: 24 }}>
+        <SectionTitle>Simulation Score</SectionTitle>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 20, border: '1px solid #E5E7EB',
+          borderRadius: 12, padding: '20px 24px', background: 'white',
+        }}>
+          <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 42, fontWeight: 700, color: getScoreColor(scores.overall) }}>
+            {scores.overall}<span style={{ fontSize: 18, color: '#9CA3AF' }}>/100</span>
+          </div>
+          <div>
+            <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 14, fontWeight: 600, color: '#1A1A2E' }}>
+              {classification}
+            </div>
+            <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 11, color: '#6B7280', marginTop: 4 }}>
+              Based on solar/wind efficiency, flood safety, grid connectivity, budget efficiency, and coverage.
+            </div>
+          </div>
+        </div>
+        <p style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', marginTop: 10 }}>
+          This score is based on the classroom simulation. A real-world plan would need site data and further checks.
+        </p>
+      </motion.div>
+
+      {/* Reflection */}
+      {reflectionAnswers && (
+        <motion.div custom={1.5} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginBottom: 24 }}>
+          <SectionTitle>Student Reflection</SectionTitle>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {REFLECTION_QUESTIONS.map(q => (
+              <div key={q.id} style={{ border: '1px solid #E5E7EB', borderRadius: 8, padding: '12px 16px' }}>
+                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, fontWeight: 700, color: '#00A152', letterSpacing: 0.5, marginBottom: 4 }}>
+                  {q.label.toUpperCase()}
+                </div>
+                <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 11, color: '#9CA3AF', marginBottom: 6, fontStyle: 'italic' }}>
+                  {q.prompt}
+                </div>
+                <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 13, color: '#374151', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>
+                  {reflectionAnswers[q.id]?.trim() || '—'}
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
       {/* Section 1: Executive Summary */}
-      <motion.div custom={1} initial="hidden" animate="visible" variants={sectionVariants}>
+      <motion.div custom={2} initial="hidden" animate="visible" variants={sectionVariants}>
         <SectionTitle>1. Executive Summary</SectionTitle>
         <p style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 14, color: '#374151', lineHeight: 1.8, marginBottom: 24 }}>
-          The proposed renewable energy installation in {selectedRegion?.name || 'the Santiago metropolitan area'} achieves 
-          a feasibility score of <strong>{scores.overall}/100</strong> ('{classification}'). 
+          The proposed renewable energy installation in {locationChoice?.name || 'the Santiago metropolitan area'} achieves 
+          a simulation score of <strong>{scores.overall}/100</strong> ('{classification}'). 
           The configuration features {solarCount} solar installation(s) totaling {scores.solarMW} MW and {windCount} wind 
           turbine cluster(s) totaling {scores.windMW} MW, for a combined capacity of <strong>{scores.totalMW} MW</strong>.
           {batteryCount > 0 && ` Grid-scale storage of ${scores.storageMWh} MWh has been provisioned.`}
@@ -103,7 +161,7 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       </motion.div>
 
       {/* Section 2: Environmental Analysis */}
-      <motion.div custom={2} initial="hidden" animate="visible" variants={sectionVariants}>
+      <motion.div custom={3} initial="hidden" animate="visible" variants={sectionVariants}>
         <SectionTitle>2. Environmental Site Analysis</SectionTitle>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 24 }}>
           <EnvCard title="Solar GHI" value={`${avgSolarGHI}`} unit="kWh/m²/d" color="#FFD54F" source="Explorador Solar / Global Solar Atlas" />
@@ -116,7 +174,7 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       </motion.div>
 
       {/* Section 3: Infrastructure Inventory */}
-      <motion.div custom={3} initial="hidden" animate="visible" variants={sectionVariants}>
+      <motion.div custom={4} initial="hidden" animate="visible" variants={sectionVariants}>
         <SectionTitle>3. Infrastructure Inventory</SectionTitle>
         {placements.length === 0 ? (
           <p style={{ fontSize: 13, color: '#9CA3AF', fontStyle: 'italic' }}>No infrastructure placed yet.</p>
@@ -172,7 +230,7 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       </motion.div>
 
       {/* Section 4: Risk Flags */}
-      <motion.div custom={4} initial="hidden" animate="visible" variants={sectionVariants}>
+      <motion.div custom={5} initial="hidden" animate="visible" variants={sectionVariants}>
         <SectionTitle>4. Risk Assessment</SectionTitle>
         {flags.length === 0 ? (
           <FlagCard severity="success" text="✅ No risk flags detected. All infrastructure is optimally positioned." />
@@ -182,7 +240,7 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       </motion.div>
 
       {/* Section 5: Data Sources */}
-      <motion.div custom={5} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginTop: 24 }}>
+      <motion.div custom={6} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginTop: 24 }}>
         <SectionTitle>5. Data Sources & Methodology</SectionTitle>
         <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.8, fontFamily: "'DM Sans', sans-serif" }}>
           <p>Solar irradiance data derived from <strong>Explorador Solar</strong> (Chilean Ministry of Energy / GIZ) and 
@@ -196,7 +254,7 @@ export default function ReportPanel({ scores, placements, budget, totalBudget })
       </motion.div>
 
       {/* Export */}
-      <motion.div custom={6} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginTop: 24, marginBottom: 32 }}>
+      <motion.div custom={7} initial="hidden" animate="visible" variants={sectionVariants} style={{ marginTop: 24, marginBottom: 32 }}>
         <button
           onClick={() => setShowToast(true)}
           style={{
